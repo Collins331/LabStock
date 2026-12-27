@@ -1,6 +1,29 @@
+import os
+from unittest.mock import patch
+
 from django.templatetags.static import static
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
+
+import manage
+
+
+class SettingsSelectionTests(SimpleTestCase):
+    @patch("django.core.management.execute_from_command_line")
+    def test_management_commands_select_the_expected_settings(self, execute):
+        cases = (
+            ({}, "config.settings"),
+            ({"VERCEL": "1", "VERCEL_ENV": "development"}, "config.settings"),
+            ({"VERCEL": "1", "VERCEL_ENV": "preview"}, "config.production"),
+            ({"VERCEL": "1", "VERCEL_ENV": "production"}, "config.production"),
+            ({"VERCEL": "1", "DJANGO_SETTINGS_MODULE": "custom.settings"}, "custom.settings"),
+        )
+        for environment, expected_module in cases:
+            with self.subTest(environment=environment), patch.dict(os.environ, environment, clear=True):
+                execute.reset_mock()
+                manage.main()
+                self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], expected_module)
+                execute.assert_called_once()
 
 
 class PublicLandingTests(SimpleTestCase):

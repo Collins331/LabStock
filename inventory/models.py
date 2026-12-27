@@ -84,6 +84,7 @@ class StaffInvitation(models.Model):
     token_digest = models.CharField(max_length=64, unique=True, editable=False)
     expires_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True, blank=True)
+    email_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     @property
     def is_open(self):

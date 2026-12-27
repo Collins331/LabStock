@@ -47,6 +47,7 @@ urlpatterns = [
     path("settings/", workspace_views.settings_view, name="settings"),
     path("settings/team/<int:pk>/", workspace_views.staff_edit, name="staff_edit"),
     path("settings/invitations/new/", workspace_views.staff_invite, name="staff_invite"),
+    path("settings/invitations/<int:pk>/email/", workspace_views.staff_email_invite, name="staff_email_invite"),
     path("settings/invitations/<int:pk>/revoke/", workspace_views.staff_revoke_invite, name="staff_revoke_invite"),
     path("invitations/<slug:token>/", workspace_views.accept_invitation, name="accept_invitation"),
     path("switch-org/<int:org_id>/", views.switch_organization, name="switch_org"),
