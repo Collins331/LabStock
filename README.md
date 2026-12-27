@@ -83,6 +83,8 @@ See [Django’s deployment checklist](https://docs.djangoproject.com/en/5.2/howt
 
 Use the Django framework preset and enable Vercel’s system environment variables so the build and function both use `config.production`. Set `DJANGO_SECRET_KEY` and `DATABASE_URL` for each environment you deploy. LabStock accepts the deployment, branch, and production hostnames Vercel supplies. Use `DJANGO_ALLOWED_HOSTS` for any additional domains.
 
+If a build reports `DJANGO_SETTINGS_FAILED` for `DJANGO_SECRET_KEY`, check the failed deployment’s environment in Vercel. A push to a branch other than the configured production branch normally uses **Preview**. Add or update `DJANGO_SECRET_KEY` under **Settings → Environment Variables** for that environment. For a Preview deployment, check whether the branch has an override for that key. Redeploy after saving the change. [Vercel environment scopes](https://vercel.com/docs/environment-variables#environments)
+
 Vercel runs `collectstatic` during the build. If an invocation returns a 500, open the failed request in Runtime Logs to see its exception. [Vercel’s Django guide](https://vercel.com/docs/frameworks/full-stack/django)
 
 ## Verify changes locally

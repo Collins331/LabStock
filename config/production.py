@@ -11,7 +11,11 @@ DEBUG = False
 ENABLE_DEMO_SEED = False
 
 if SECRET_KEY == DEVELOPMENT_SECRET_KEY or len(SECRET_KEY) < 50:
-    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a random value of at least 50 characters.")
+    vercel_environment = os.environ.get("VERCEL_TARGET_ENV") or os.environ.get("VERCEL_ENV")
+    target = f"the Vercel {vercel_environment} environment" if vercel_environment else "the deployment environment"
+    raise ImproperlyConfigured(
+        f"Set DJANGO_SECRET_KEY in {target} to a random value of at least 50 characters."
+    )
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 if os.environ.get("VERCEL") == "1":
