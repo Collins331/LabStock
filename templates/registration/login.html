@@ -3,25 +3,26 @@
 {% block unauth %}
 <div class="login-page">
   <div class="login-card">
-    <div class="brand">Lab<span style="color:#0f766e">Stock</span></div>
+    <a class="login-brand" href="{% url 'landing' %}" aria-label="LabStock home">
+      {% include "shared/logo.html" with variant="stacked" only %}
+    </a>
     <p class="lead">Inventory for small diagnostic labs — stock, expiry, and reorder in one place.</p>
     <form method="post">
       {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       {% if form.non_field_errors %}
         {{ form.non_field_errors }}
       {% endif %}
       <label>Username
         {{ form.username }}
+        {{ form.username.errors }}
       </label>
       <label>Password
         {{ form.password }}
+        {{ form.password.errors }}
       </label>
       <button class="btn" type="submit">Sign in</button>
     </form>
-    <div class="login-hint">
-      Demo: <strong>storekeeper</strong> / <strong>labstockdemo</strong><br>
-      Also: testadmin / testadmin
-    </div>
   </div>
 </div>
 {% endblock %}

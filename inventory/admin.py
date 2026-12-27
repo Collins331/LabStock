@@ -5,7 +5,7 @@ from . import models
 
 @admin.register(models.Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "expiry_warning_days", "created_at")
+    list_display = ("name", "slug", "theme", "expiry_warning_days", "created_at")
     prepopulated_fields = {"slug": ("name",)}
 
 

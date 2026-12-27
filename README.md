@@ -1,75 +1,82 @@
 # LabStock
 
-Inventory for small diagnostic laboratories — know what you have, what expires soon, and what to reorder.
+LabStock tracks stock, lot expiry, opened containers, and reordering for diagnostic laboratories. Each client uses a separate workspace with its own inventory, staff, display name, color theme, and expiry warning window.
 
-This repository is a **working first-slice demo**: multi-tenant stock ledger, lots and opened containers, receive/issue/adjust/count workflows, expiry and reorder alerts, basic roles, and seeded dummy data for a small lab.
+## Run locally
 
-## Stack
-
-- Django 5 + responsive server-rendered UI
-- **PostgreSQL** when configured; **SQLite** by default for local demo
-
-## Quick start (SQLite)
+Use Python 3.12 or newer. Create a virtual environment, activate it, and copy `.env.example` to `.env` if you do not already have local settings.
 
 ```bash
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+cp -n .env.example .env
+python -m pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed_demo
-python manage.py runserver 0.0.0.0:8731
+python manage.py runserver 127.0.0.1:8731
 ```
 
-Open [http://127.0.0.1:8731](http://127.0.0.1:8731).
+In PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and copy with `if (-not (Test-Path .env)) { Copy-Item .env.example .env }`. Open [LabStock on localhost](http://127.0.0.1:8731/).
 
-### Demo logins
+To try the demo, run `python manage.py seed_demo` against a local SQLite database with `DJANGO_DEBUG=1`. Sign in as `admin`, `storekeeper`, `tech`, or `viewer` with the password `labstockdemo`. The demo administrator belongs to two workspaces so you can try switching between them.
 
-Password for all: `labstockdemo`
+The public homepage lives at `/`. Existing users can sign in at `/login/` and open their workspace at `/dashboard/`. Set `LABSTOCK_DEMO_EMAIL` to the mailbox that handles demo inquiries to enable a **Request a demo** link. The link opens the visitor’s email app.
 
-| Username | Role |
+## Set up a client workspace
+
+1. Run `python manage.py createsuperuser` once to create an operator account. In Django Admin at `/admin/`, create an ordinary user for the client’s first workspace administrator. Set their email address and share initial credentials through your approved channel.
+2. Create the workspace and its initial membership.
+
+   ```bash
+   python manage.py provision_workspace "Ridgeway Diagnostics" --slug ridgeway --admin ridgeway-admin
+   ```
+
+3. Ask the client administrator to sign in and open **Settings**. They can set the workspace name, select a theme, set the expiry warning window, and generate a single-use invitation link with a staff role. Share each link privately with its intended recipient. Links expire after seven days, and administrators can revoke them in Settings.
+4. The recipient can create an account from the link or sign in to an existing account with the invited email address. Administrators can change roles and deactivate workspace access on the Team list.
+5. Add a **Location** and an **Item** to start receiving stock. Add **Suppliers** to record order lead times and preferred vendors. Item units are fixed after creation to preserve the meaning of recorded quantities.
+
+| Role | Access |
 | --- | --- |
-| `storekeeper` | Storekeeper (daily receive / issue / counts) |
-| `tech` | Technician |
-| `admin` | Admin (also member of a second tenant) |
-| `viewer` | Read-only |
+| Admin | Workspace branding, staff, warning preferences, catalog, and stock workflows |
+| Storekeeper | Warning preferences, catalog, and stock workflows |
+| Technician | Stock workflows and inventory views |
+| Viewer | Read-only inventory views |
 
-## PostgreSQL
+## Deploy with PostgreSQL and HTTPS
 
-Copy `.env.example` to `.env` and set either:
+Configure these variables in the hosting environment.
+
+| Variable | Example or purpose |
+| --- | --- |
+| `DJANGO_SETTINGS_MODULE` | `config.production` |
+| `DJANGO_SECRET_KEY` | A stable random secret of at least 50 characters. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames such as `inventory.example.com`. |
+| `DATABASE_URL` | A PostgreSQL connection URL from your provider. Percent-encode reserved characters in credentials. Production defaults to `sslmode=require`. Pass your provider’s certificate-verification settings when available. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Optional comma-separated HTTPS origins when a deployment requires cross-origin form submissions. |
+
+You can also configure PostgreSQL with `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, and `POSTGRES_PORT`. Use a managed PostgreSQL instance or configure regular backups and test restoration separately.
 
 ```bash
-DATABASE_URL=postgres://labstock:labstock@localhost:5432/labstock
+python -m pip install -r requirements.txt
+python manage.py check --deploy
+python manage.py migrate
+python manage.py collectstatic --noinput
+waitress-serve --listen=127.0.0.1:8731 --url-scheme=https config.wsgi:application
 ```
 
-or:
+The Waitress example assumes an HTTPS-terminating reverse proxy on the same machine. Have the proxy redirect public HTTP to HTTPS, preserve the public Host header, and forward only HTTPS requests to the private Waitress listener. For a hosting platform that relies on `X-Forwarded-Proto`, use `DJANGO_TRUST_PROXY_HTTPS=1` only if the platform strips client-supplied values and sets its own trusted header. WhiteNoise serves collected static files. Configure the load balancer to probe `GET /healthz/` over HTTPS with the deployment hostname. Apply rate limits at the edge for sign-in and invitation endpoints.
+
+Django’s deployment check reports warnings for optional HSTS subdomain coverage and preload. Evaluate those domain-wide policies separately before opting in.
+
+Production disables demo seeding. If a deployment database contains demo accounts from an earlier install, disable them before accepting clients. Rotate any database credentials previously stored in source control.
+
+See [Django’s deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) and [WhiteNoise’s Django configuration guide](https://whitenoise.readthedocs.io/en/stable/django.html).
+
+## Verify changes locally
+
+Run the test suite with `.env` loading disabled so it uses SQLite whenever no database variables are exported.
 
 ```bash
-POSTGRES_DB=labstock
-POSTGRES_USER=labstock
-POSTGRES_PASSWORD=labstock
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
+PYTHON_DOTENV_DISABLED=1 python manage.py test
 ```
 
-Then migrate and seed as above. If those variables are unset, LabStock uses `db.sqlite3`.
-
-## What’s in this slice
-
-- **Stock movement ledger** — every balance change has quantity, reason, user, timestamp; corrections via recorded adjustments
-- **Opened containers** — tracked individually with expiry rule days + source
-- **Multi-tenant** — organizations isolated; admin can switch between demo labs
-- **Screens** — Dashboard, Items/locations, Lots/opened, Receive/issue/open, Counts/adjustments, Reports/settings
-- **Seed data** — Ridgeway Diagnostics (chemistry + serology consumables)
-
-## Out of scope (for now)
-
-Patient/clinical workflows, barcode scanning, supplier integrations, forecasting, spreadsheet import, messaging.
-
-## Project layout
-
-```
-config/          Django project settings & URLs
-inventory/       Domain models, ledger services, views, seed command
-templates/       Responsive HTML
-static/css/      App styles
-```
+In PowerShell, set `$env:PYTHON_DOTENV_DISABLED = '1'` before running `python manage.py test`.

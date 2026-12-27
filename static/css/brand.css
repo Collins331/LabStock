@@ -1,0 +1,35 @@
+.labstock-logo {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+}
+
+.labstock-logo img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+}
+
+/* The square source has the emblem above the wordmark. */
+.labstock-logo--emblem {
+  width: 2.125rem;
+  aspect-ratio: 1;
+}
+
+.labstock-logo--emblem img {
+  width: calc(1254 / 520 * 100%);
+  top: calc(-198 / 520 * 100%);
+  left: calc(-368 / 520 * 100%);
+}
+
+.labstock-logo--stacked {
+  width: 10rem;
+  aspect-ratio: 10 / 9;
+}
+
+.labstock-logo--stacked img {
+  width: calc(1254 / 1000 * 100%);
+  top: calc(-186 / 900 * 100%);
+  left: calc(-128 / 1000 * 100%);
+}

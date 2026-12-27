@@ -32,6 +32,10 @@ def receive_stock(
     quantity = Decimal(quantity)
     if quantity <= 0:
         raise StockError("Receipt quantity must be positive.")
+    if item.organization_id != organization.pk or location.organization_id != organization.pk:
+        raise StockError("Select an item and location from this workspace.")
+    if supplier is not None and supplier.organization_id != organization.pk:
+        raise StockError("Select a supplier from this workspace.")
 
     lot, created = Lot.objects.select_for_update().get_or_create(
         organization=organization,

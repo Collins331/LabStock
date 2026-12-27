@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Locations · LabStock{% endblock %}
 {% block page_title %}Stock locations{% endblock %}
+{% block top_actions %}
+  {% if current_membership.can_manage %}<a class="btn" href="{% url 'location_create' %}">Add location</a>{% endif %}
+{% endblock %}
 {% block content %}
 <section class="panel">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Location</th><th>Code</th><th>Description</th><th>Qty on hand</th><th>Status</th></tr></thead>
+      <thead><tr><th>Location</th><th>Code</th><th>Description</th><th>Qty on hand</th><th>Status</th>{% if current_membership.can_manage %}<th>Actions</th>{% endif %}</tr></thead>
       <tbody>
         {% for row in rows %}
         <tr>
@@ -14,9 +17,10 @@
           <td>{{ row.location.description|default:"—" }}</td>
           <td>{{ row.quantity }}</td>
           <td>{% if row.location.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge">Inactive</span>{% endif %}</td>
+          {% if current_membership.can_manage %}<td><a href="{% url 'location_edit' row.location.pk %}">Edit</a></td>{% endif %}
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="empty">No locations.</td></tr>
+        <tr><td colspan="{% if current_membership.can_manage %}6{% else %}5{% endif %}" class="empty">No locations.</td></tr>
         {% endfor %}
       </tbody>
     </table>

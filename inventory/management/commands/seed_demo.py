@@ -3,8 +3,9 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from inventory.models import (
@@ -21,6 +22,10 @@ class Command(BaseCommand):
     help = "Seed LabStock demo data for a small diagnostic laboratory."
 
     def handle(self, *args, **options):
+        database_engine = settings.DATABASES["default"]["ENGINE"]
+        if not settings.ENABLE_DEMO_SEED or database_engine != "django.db.backends.sqlite3":
+            raise CommandError("Demo seeding requires DJANGO_DEBUG=1 and a local SQLite database.")
+
         User = get_user_model()
         today = timezone.localdate()
 

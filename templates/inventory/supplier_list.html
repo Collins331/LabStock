@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Suppliers · LabStock{% endblock %}
+{% block page_title %}Suppliers{% endblock %}
+{% block page_meta %}{% endblock %}
+{% block top_actions %}
+  {% if current_membership.can_manage %}<a class="btn" href="{% url 'supplier_create' %}">Add supplier</a>{% endif %}
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Supplier</th><th>Contact</th><th>Lead time</th>{% if current_membership.can_manage %}<th>Actions</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for supplier in suppliers %}
+        <tr>
+          <td><strong>{{ supplier.name }}</strong>{% if supplier.notes %}<div class="muted">{{ supplier.notes }}</div>{% endif %}</td>
+          <td>
+            {% if supplier.contact_name %}<div>{{ supplier.contact_name }}</div>{% endif %}
+            {% if supplier.email %}<div>{{ supplier.email }}</div>{% endif %}
+            {% if supplier.phone %}<div>{{ supplier.phone }}</div>{% endif %}
+          </td>
+          <td>{{ supplier.lead_time_days }} days</td>
+          {% if current_membership.can_manage %}<td><a href="{% url 'supplier_edit' supplier.pk %}">Edit</a></td>{% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="{% if current_membership.can_manage %}4{% else %}3{% endif %}" class="empty">No suppliers yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

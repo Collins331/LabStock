@@ -5,25 +5,30 @@ Uses PostgreSQL when DATABASE_URL or POSTGRES_* env vars are set; otherwise SQLi
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-labstock-demo-only-change-me",
-)
+
+def env_list(name, default=""):
+    return [value.strip() for value in os.environ.get(name, default).split(",") if value.strip()]
+
+
+DEVELOPMENT_SECRET_KEY = "django-insecure-labstock-demo-only-change-me"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", DEVELOPMENT_SECRET_KEY)
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
-
-ALLOWED_HOSTS = [ '*'
-    # h.strip()
-    # for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,0.0.0.0").split(",")
-    # if h.strip()
-]
+LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or LOCAL_HOSTS
+if DEBUG:
+    ALLOWED_HOSTS = list(dict.fromkeys([*LOCAL_HOSTS, *ALLOWED_HOSTS]))
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+ENABLE_DEMO_SEED = DEBUG
+LABSTOCK_DEMO_EMAIL = os.environ.get("LABSTOCK_DEMO_EMAIL", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -70,18 +75,18 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 def _database_from_env():
     database_url = os.environ.get("DATABASE_URL", "").strip()
-    if database_url.startswith(("postgres://", "postgresql://")):
-        # postgres://user:pass@host:port/dbname
-        from urllib.parse import urlparse
-
+    if database_url:
         url = urlparse(database_url)
+        if url.scheme not in {"postgres", "postgresql"} or not url.path.lstrip("/"):
+            raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL URL with a database name.")
         return {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": url.path.lstrip("/"),
-            "USER": url.username or "",
-            "PASSWORD": url.password or "",
+            "NAME": unquote(url.path.lstrip("/")),
+            "USER": unquote(url.username or ""),
+            "PASSWORD": unquote(url.password or ""),
             "HOST": url.hostname or "",
-            "PORT": str(url.port or "5432"),
+            "PORT": str(url.port or 5432),
+            "OPTIONS": dict(parse_qsl(url.query, keep_blank_values=True)),
         }
 
     if os.environ.get("POSTGRES_DB"):
@@ -114,7 +119,7 @@ TIME_ZONE = "Africa/Nairobi"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
@@ -123,6 +128,3 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
-
-# Demo defaults
-EXPIRY_WARNING_DAYS = int(os.environ.get("EXPIRY_WARNING_DAYS", "30"))
