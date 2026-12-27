@@ -41,6 +41,14 @@ The public homepage lives at `/`. Existing users can sign in at `/login/` and op
 | Technician | Stock workflows and inventory views |
 | Viewer | Read-only inventory views |
 
+## Send invitation emails with Resend
+
+1. [Verify a sending domain in Resend](https://resend.com/docs/dashboard/domains/introduction) and create a sending-only API key.
+2. Set `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` in the hosting environment or your local `.env`. Use a sender on your verified domain, such as `LabStock <invitations@mail.example.com>`.
+3. After reloading the app, open **Settings → Invite member**, create the link, and select **Email invitation**. Create invitations from the public HTTPS address so the recipient can open the emailed link.
+
+LabStock uses [Resend’s SMTP service](https://resend.com/docs/send-with-smtp) over STARTTLS on port 587. You can copy and share the same link manually when email is unconfigured or a send fails.
+
 ## Deploy with PostgreSQL and HTTPS
 
 Configure these variables in the hosting environment.
@@ -70,6 +78,12 @@ Django’s deployment check reports warnings for optional HSTS subdomain coverag
 Production disables demo seeding. If a deployment database contains demo accounts from an earlier install, disable them before accepting clients. Rotate any database credentials previously stored in source control.
 
 See [Django’s deployment checklist](https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/) and [WhiteNoise’s Django configuration guide](https://whitenoise.readthedocs.io/en/stable/django.html).
+
+### Deploy on Vercel
+
+Use the Django framework preset and enable Vercel’s system environment variables so the build and function both use `config.production`. Set `DJANGO_SECRET_KEY` and `DATABASE_URL` for each environment you deploy. LabStock accepts the deployment, branch, and production hostnames Vercel supplies. Use `DJANGO_ALLOWED_HOSTS` for any additional domains.
+
+Vercel runs `collectstatic` during the build. If an invocation returns a 500, open the failed request in Runtime Logs to see its exception. [Vercel’s Django guide](https://vercel.com/docs/frameworks/full-stack/django)
 
 ## Verify changes locally
 

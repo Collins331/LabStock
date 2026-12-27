@@ -5,10 +5,24 @@
 {% block content %}
 <section class="panel form-panel">
   <div class="body stack-sm">
-    <p class="description">Send this link privately to {{ invitation.email }}. It expires {{ invitation.expires_at|date:"j M Y, H:i T" }}.</p>
+    {% if invitation.email_sent_at %}
+      <p class="description">Invitation email sent to {{ invitation.email }}.</p>
+    {% else %}
+      <p class="description">Share this invitation privately with {{ invitation.email }}.</p>
+    {% endif %}
     <label for="invite-url">Single-use invitation link</label>
     <input id="invite-url" class="input" type="text" value="{{ invite_url }}" readonly>
-    <div class="btn-row"><a class="btn secondary" href="{% url 'settings' %}">Back to settings</a></div>
+    <p class="help">Expires {{ invitation.expires_at|date:"j M Y, H:i T" }}.</p>
+    <div class="btn-row">
+      {% if can_email %}
+      <form method="post" action="{% url 'staff_email_invite' invitation.pk %}">
+        {% include "inventory/workspace_fields.html" %}
+        <input type="hidden" name="token" value="{{ invite_token }}">
+        <button class="btn" type="submit">Email invitation</button>
+      </form>
+      {% endif %}
+      <a class="btn secondary" href="{% url 'settings' %}">Back to settings</a>
+    </div>
   </div>
 </section>
 {% endblock %}

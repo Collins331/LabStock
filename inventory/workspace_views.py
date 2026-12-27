@@ -1,7 +1,9 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
@@ -13,9 +15,12 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
+from .emails import send_invitation_email
 from .forms import InvitedAccountForm, MembershipForm, StaffInvitationForm, WorkspaceSettingsForm
 from .models import Membership, Organization, StaffInvitation, StockMovement
 from .views import _require_org
+
+logger = logging.getLogger(__name__)
 
 
 def _token_digest(token):
@@ -37,6 +42,18 @@ def _invitation_page(request, context=None, *, status=200):
     response = render(request, "registration/accept_invitation.html", context, status=status)
     # Preserve same-origin form submissions without sending the token URL to other sites.
     response["Referrer-Policy"] = "same-origin"
+    return response
+
+
+def _invitation_link_page(request, invitation, token, invite_url):
+    can_email = settings.RESEND_EMAIL_ENABLED and invitation.is_open and not invitation.email_sent_at
+    response = render(request, "inventory/invitation_link.html", {
+        "invitation": invitation,
+        "invite_token": token,
+        "invite_url": invite_url,
+        "can_email": can_email,
+    })
+    response["Referrer-Policy"] = "same-origin" if can_email else "no-referrer"
     return response
 
 
@@ -132,12 +149,8 @@ def staff_invite(request):
             invitation.token_digest = _token_digest(token)
             invitation.expires_at = now + timedelta(days=7)
             invitation.save()
-        response = render(request, "inventory/invitation_link.html", {
-            "invitation": invitation,
-            "invite_url": request.build_absolute_uri(reverse("accept_invitation", args=[token])),
-        })
-        response["Referrer-Policy"] = "no-referrer"
-        return response
+        invite_url = request.build_absolute_uri(reverse("accept_invitation", args=[token]))
+        return _invitation_link_page(request, invitation, token, invite_url)
 
     return render(request, "inventory/workspace_form.html", {
         "form": form,
@@ -145,6 +158,44 @@ def staff_invite(request):
         "submit_label": "Create invitation link",
         "back_url": reverse("settings"),
     })
+
+
+@login_required
+@never_cache
+@require_POST
+def staff_email_invite(request, pk):
+    organization = _require_org(request)
+    if not _is_workspace_admin(request):
+        return HttpResponseForbidden("Workspace administrator access is required.")
+    if not settings.RESEND_EMAIL_ENABLED:
+        return HttpResponseForbidden("Invitation email is unavailable.")
+
+    token = request.POST.get("token", "")
+    with transaction.atomic():
+        invitation = get_object_or_404(
+            organization.staff_invitations.select_for_update(),
+            pk=pk,
+            token_digest=_token_digest(token),
+        )
+        if not invitation.is_open:
+            messages.error(request, "This invitation is closed or has expired.")
+            return redirect("settings")
+
+        invite_url = request.build_absolute_uri(reverse("accept_invitation", args=[token]))
+        if invitation.email_sent_at is None:
+            try:
+                sent = send_invitation_email(invitation, invite_url)
+            except (OSError, ValueError) as exc:
+                logger.warning("Invitation %s email failed (%s).", invitation.pk, type(exc).__name__)
+                sent = False
+
+            if sent:
+                invitation.email_sent_at = timezone.now()
+                invitation.save(update_fields=["email_sent_at"])
+            else:
+                messages.error(request, "The email could not be sent. Try again or share the link directly.")
+
+    return _invitation_link_page(request, invitation, token, invite_url)
 
 
 @login_required

@@ -1,0 +1,7 @@
+{% autoescape off %}You’re invited to join {{ invitation.organization.name }} on LabStock as {{ invitation.get_role_display }}.
+
+Accept your invitation
+{{ invite_url }}
+
+This single-use link expires {{ invitation.expires_at|date:"j M Y, H:i T" }}. If you weren’t expecting this invitation, you can ignore this email.
+{% endautoescape %}

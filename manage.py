@@ -6,7 +6,9 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    vercel_deployment = os.environ.get("VERCEL") == "1" and os.environ.get("VERCEL_ENV") != "development"
+    default_settings = "config.production" if vercel_deployment else "config.settings"
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", default_settings)
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

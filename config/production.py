@@ -14,6 +14,12 @@ if SECRET_KEY == DEVELOPMENT_SECRET_KEY or len(SECRET_KEY) < 50:
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a random value of at least 50 characters.")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+if os.environ.get("VERCEL") == "1":
+    for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        hostname = os.environ.get(name, "").strip()
+        if hostname and hostname not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(hostname)
+
 host_parts = [split_domain_port(host) for host in ALLOWED_HOSTS]
 if not host_parts or any(not domain or port for domain, port in host_parts):
     raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to your deployment hostnames.")

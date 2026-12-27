@@ -1,18 +1,27 @@
 from datetime import timedelta
+from email import policy
+from email.parser import BytesParser
 from io import StringIO
+from smtplib import SMTPException
+from unittest.mock import ANY, call, patch
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
-from django.urls import reverse
+from django.urls import resolve, reverse
 from django.utils import timezone
 
 from .models import Item, Location, Membership, Organization, StaffInvitation, Supplier
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+    RESEND_EMAIL_ENABLED=False,
+)
 class WorkspaceTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(name="Alpha Lab", slug="alpha")
@@ -29,7 +38,10 @@ class WorkspaceTests(TestCase):
     def create_invitation(self, email, role=Membership.Role.TECHNICIAN):
         response = self.client.post(reverse("staff_invite"), {"email": email, "role": role})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Referrer-Policy"], "no-referrer")
+        self.assertEqual(
+            response["Referrer-Policy"],
+            "same-origin" if settings.RESEND_EMAIL_ENABLED else "no-referrer",
+        )
         return urlsplit(response.context["invite_url"]).path
 
     def test_provisioning_is_retryable_and_never_grants_platform_access(self):
@@ -187,6 +199,88 @@ class WorkspaceTests(TestCase):
         expired = self.create_invitation("new-tech@example.com")
         StaffInvitation.objects.filter(closed_at__isnull=True).update(expires_at=timezone.now())
         self.assertEqual(Client().get(expired).status_code, 410)
+
+    @override_settings(
+        RESEND_EMAIL_ENABLED=True,
+        DEFAULT_FROM_EMAIL="LabStock <invitations@example.com>",
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        EMAIL_HOST="smtp.resend.com",
+        EMAIL_PORT=587,
+        EMAIL_HOST_USER="resend",
+        EMAIL_HOST_PASSWORD="test-only-key",
+        EMAIL_USE_TLS=True,
+        EMAIL_TIMEOUT=8,
+    )
+    @patch("django.core.mail.backends.smtp.smtplib.SMTP")
+    def test_invitation_email_uses_resend_and_does_not_send_twice(self, smtp_class):
+        sender = Client(enforce_csrf_checks=True)
+        sender.force_login(self.admin)
+        create_url = reverse("staff_invite")
+        form = sender.get(create_url, secure=True)
+        page = sender.post(create_url, {
+            "email": "new-tech@example.com", "role": Membership.Role.TECHNICIAN,
+            "csrfmiddlewaretoken": str(form.context["csrf_token"]),
+        }, secure=True, HTTP_ORIGIN="https://testserver")
+        self.assertContains(page, "Email invitation")
+        self.assertEqual(page["Referrer-Policy"], "same-origin")
+        invitation = StaffInvitation.objects.get()
+        url = reverse("staff_email_invite", args=[invitation.pk])
+        data = {
+            "token": page.context["invite_token"],
+            "csrfmiddlewaretoken": str(page.context["csrf_token"]),
+        }
+        self.assertContains(
+            sender.post(url, data, secure=True, HTTP_ORIGIN="https://testserver"),
+            "Invitation email sent to new-tech@example.com.",
+        )
+        sender.post(url, data, secure=True, HTTP_ORIGIN="https://testserver")
+        smtp_class.assert_called_once_with("smtp.resend.com", 587, timeout=8, local_hostname=ANY)
+        smtp = smtp_class.return_value
+        smtp.assert_has_calls([call.starttls(context=ANY), call.login("resend", "test-only-key")])
+        smtp.sendmail.assert_called_once()
+        envelope_sender, recipients, raw_message = smtp.sendmail.call_args.args
+        self.assertEqual(envelope_sender, "LabStock <invitations@example.com>")
+        self.assertEqual(recipients, ["new-tech@example.com"])
+        message = BytesParser(policy=policy.default).parsebytes(raw_message)
+        self.assertEqual(message["From"].addresses[0].addr_spec, "invitations@example.com")
+        self.assertIn(page.context["invite_url"], message.get_body(preferencelist=("plain",)).get_content())
+        self.assertEqual(
+            message["Resend-Idempotency-Key"], f"labstock-invitation/{invitation.token_digest}"
+        )
+        invitation.refresh_from_db()
+        self.assertIsNotNone(invitation.email_sent_at)
+
+    @override_settings(RESEND_EMAIL_ENABLED=True, DEFAULT_FROM_EMAIL="invitations@example.com")
+    def test_failed_invitation_email_can_retry_the_same_link(self):
+        path = self.create_invitation("new-tech@example.com")
+        invitation = StaffInvitation.objects.get()
+        url = reverse("staff_email_invite", args=[invitation.pk])
+        data = {"token": resolve(path).kwargs["token"]}
+        with patch("inventory.workspace_views.send_invitation_email", side_effect=SMTPException):
+            with self.assertLogs("inventory.workspace_views", "WARNING"):
+                failed = self.client.post(url, data)
+        self.assertContains(failed, "The email could not be sent.")
+        self.assertEqual(urlsplit(failed.context["invite_url"]).path, path)
+        self.assertIsNone(StaffInvitation.objects.get().email_sent_at)
+        self.assertContains(self.client.post(url, data), "Invitation email sent")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_email_requires_resend_and_an_open_invitation_in_the_active_workspace(self):
+        path = self.create_invitation("new-tech@example.com")
+        invitation = StaffInvitation.objects.get()
+        url = reverse("staff_email_invite", args=[invitation.pk])
+        data = {"token": resolve(path).kwargs["token"]}
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+
+        other_admin = self.create_member(self.other, "other-admin", Membership.Role.ADMIN)
+        with override_settings(RESEND_EMAIL_ENABLED=True):
+            self.client.force_login(other_admin)
+            self.assertEqual(self.client.post(url, data).status_code, 404)
+            self.client.force_login(self.admin)
+            self.assertEqual(self.client.post(url, {"token": "invalid"}).status_code, 404)
+            self.client.post(reverse("staff_revoke_invite", args=[invitation.pk]))
+            self.assertRedirects(self.client.post(url, data), reverse("settings"))
+        self.assertFalse(mail.outbox)
 
     def test_last_admin_retains_access_and_other_workspaces_cannot_be_edited(self):
         url = reverse("staff_edit", args=[self.admin_membership.pk])

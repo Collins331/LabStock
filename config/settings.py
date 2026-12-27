@@ -30,6 +30,19 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 ENABLE_DEMO_SEED = DEBUG
 LABSTOCK_DEMO_EMAIL = os.environ.get("LABSTOCK_DEMO_EMAIL", "").strip()
 
+EMAIL_HOST_PASSWORD = os.environ.get("RESEND_API_KEY", "").strip()
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip()
+RESEND_EMAIL_ENABLED = bool(EMAIL_HOST_PASSWORD and DEFAULT_FROM_EMAIL)
+if RESEND_EMAIL_ENABLED:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = "smtp.resend.com"
+    EMAIL_PORT = 587
+    EMAIL_HOST_USER = "resend"
+    EMAIL_USE_TLS = True
+    EMAIL_TIMEOUT = 8
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
