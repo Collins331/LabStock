@@ -6,6 +6,8 @@
   --line: #d5dee6;
   --accent: #0f766e;
   --accent-soft: #d9f0ed;
+  --sidebar-accent: #5eead4;
+  --sidebar-active: rgba(94, 234, 212, 0.12);
   --warn: #b45309;
   --warn-soft: #fef3c7;
   --danger: #b91c1c;
@@ -38,6 +40,20 @@ body {
     radial-gradient(ellipse 60% 40% at 100% 0%, rgba(18, 38, 58, 0.06), transparent 45%),
     var(--surface);
   line-height: 1.45;
+}
+
+.theme-blue {
+  --accent: #1d4ed8;
+  --accent-soft: #dbeafe;
+  --sidebar-accent: #93c5fd;
+  --sidebar-active: rgba(147, 197, 253, 0.14);
+}
+
+.theme-plum {
+  --accent: #7e2273;
+  --accent-soft: #fae8f7;
+  --sidebar-accent: #f0abdf;
+  --sidebar-active: rgba(240, 171, 223, 0.14);
 }
 
 a {
@@ -73,8 +89,21 @@ a:hover {
   padding: 0.25rem 0.5rem;
 }
 
-.brand span {
-  color: #5eead4;
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: fit-content;
+}
+
+.sidebar-brand .labstock-logo--emblem {
+  border: 3px solid #eaf5fa;
+  border-radius: 8px;
+  background: #eaf5fa;
+}
+
+.sidebar-brand:hover {
+  text-decoration: none;
 }
 
 .org-chip {
@@ -108,7 +137,7 @@ a:hover {
 
 .nav a:hover,
 .nav a.active {
-  background: rgba(94, 234, 212, 0.12);
+  background: var(--sidebar-active);
   color: #fff;
   text-decoration: none;
 }
@@ -128,8 +157,22 @@ a:hover {
   color: #9eb0bf;
 }
 
-.sidebar-foot a {
-  color: #5eead4;
+.signout-form {
+  display: inline;
+}
+
+.signout-button {
+  margin-left: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sidebar-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.signout-button:hover {
+  text-decoration: underline;
 }
 
 .main {
@@ -382,6 +425,22 @@ tr:last-child td {
   max-width: 720px;
 }
 
+.form-panel {
+  max-width: 660px;
+}
+
+.form-field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 label {
   display: grid;
   gap: 0.35rem;
@@ -459,15 +518,22 @@ select.input {
   box-shadow: 0 16px 40px rgba(18, 38, 58, 0.08);
 }
 
-.login-card .brand {
-  color: var(--ink);
-  padding: 0;
-  margin-bottom: 0.35rem;
+.login-brand {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 0.9rem;
+}
+
+.login-card h1 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  margin: 0 0 0.75rem;
 }
 
 .login-card p.lead {
   color: var(--ink-muted);
   margin: 0 0 1.25rem;
+  text-align: center;
 }
 
 .login-card form {
@@ -481,6 +547,39 @@ select.input {
   border-top: 1px solid var(--line);
   font-size: 0.85rem;
   color: var(--ink-muted);
+}
+
+.settings-section,
+.settings-switch {
+  margin-top: 1rem;
+}
+
+.settings-switch h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.workspace-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.workspace-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.description {
+  margin: 0;
+}
+
+.setup-panel {
+  margin-bottom: 1rem;
 }
 
 .filters {

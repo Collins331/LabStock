@@ -1,20 +1,129 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.db.models import Q
 
-from .models import Item, Location, Lot, OpenedContainer, StockCount, StockCountLine
+from .models import (
+    Item,
+    Location,
+    Lot,
+    Membership,
+    OpenedContainer,
+    Organization,
+    StaffInvitation,
+    StockCount,
+    StockCountLine,
+    Supplier,
+)
 
 
-class StyledAuthenticationForm(AuthenticationForm):
+class StyledFieldsMixin:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
-            field.widget.attrs.setdefault("class", "input")
+            if isinstance(field.widget, forms.Textarea):
+                field.widget.attrs.update({"class": "textarea", "rows": 3})
+            elif not isinstance(field.widget, forms.CheckboxInput):
+                field.widget.attrs.setdefault("class", "input")
+
+
+class StyledAuthenticationForm(StyledFieldsMixin, AuthenticationForm):
+    pass
+
+
+class WorkspaceSettingsForm(StyledFieldsMixin, forms.Form):
+    name = forms.CharField(max_length=200, label="Workspace name")
+    theme = forms.ChoiceField(choices=Organization.Theme.choices)
+    expiry_warning_days = forms.IntegerField(min_value=1, max_value=3650)
+
+    def __init__(self, organization, can_administer, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not can_administer:
+            del self.fields["name"], self.fields["theme"]
+        self.initial = {name: getattr(organization, name) for name in self.fields}
+
+
+class StaffInvitationForm(StyledFieldsMixin, forms.ModelForm):
+    class Meta:
+        model = StaffInvitation
+        fields = ["email", "role"]
+
+
+class InvitedAccountForm(StyledFieldsMixin, UserCreationForm):
+    pass
+
+
+class MembershipForm(StyledFieldsMixin, forms.ModelForm):
+    class Meta:
+        model = Membership
+        fields = ["role", "is_active"]
+        labels = {"is_active": "Workspace access is active"}
+
+
+class CatalogForm(StyledFieldsMixin, forms.ModelForm):
+    def __init__(self, organization, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.organization = organization
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        duplicates = self.Meta.model.objects.filter(
+            organization=self.instance.organization, name=name
+        ).exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise forms.ValidationError("This name already exists in this workspace.")
+        return name
+
+
+class ItemForm(CatalogForm):
+    class Meta:
+        model = Item
+        fields = [
+            "name", "sku", "category", "unit", "minimum_level", "default_location",
+            "preferred_supplier", "open_expiry_days", "open_expiry_rule_source",
+            "notes", "is_active",
+        ]
+        labels = {"open_expiry_days": "Days until expiry after opening"}
+
+    def __init__(self, organization, *args, **kwargs):
+        super().__init__(organization, *args, **kwargs)
+        self.fields["default_location"].queryset = organization.locations.filter(
+            Q(is_active=True) | Q(pk=self.instance.default_location_id)
+        )
+        self.fields["preferred_supplier"].queryset = organization.suppliers.all()
+        if self.instance.pk:
+            self.fields["unit"].disabled = True
+            self.fields["unit"].help_text = "Stock quantities are recorded in this unit."
+
+    def clean_minimum_level(self):
+        value = self.cleaned_data["minimum_level"]
+        if "minimum_level" in self.changed_data and value < 0:
+            raise forms.ValidationError("Enter a minimum level of zero or higher.")
+        return value
+
+    def clean_open_expiry_days(self):
+        days = self.cleaned_data["open_expiry_days"]
+        if "open_expiry_days" in self.changed_data and days is not None and not 1 <= days <= 3650:
+            raise forms.ValidationError("Enter between 1 and 3650 days.")
+        return days
+
+
+class LocationForm(CatalogForm):
+    class Meta:
+        model = Location
+        fields = ["name", "code", "description", "is_active"]
+
+
+class SupplierForm(CatalogForm):
+    class Meta:
+        model = Supplier
+        fields = ["name", "contact_name", "phone", "email", "lead_time_days", "notes"]
 
 
 class ReceiveForm(forms.Form):
     item = forms.ModelChoiceField(queryset=Item.objects.none())
     lot_number = forms.CharField(max_length=80)
     location = forms.ModelChoiceField(queryset=Location.objects.none())
+    supplier = forms.ModelChoiceField(queryset=Supplier.objects.none(), required=False)
     quantity = forms.DecimalField(min_value=0.01, decimal_places=2, max_digits=12)
     manufacturer_expiry = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     reason = forms.CharField(max_length=255, initial="Goods received")
@@ -29,6 +138,7 @@ class ReceiveForm(forms.Form):
         self.fields["location"].queryset = Location.objects.filter(
             organization=organization, is_active=True
         )
+        self.fields["supplier"].queryset = organization.suppliers.all()
         for name, field in self.fields.items():
             if name != "notes":
                 field.widget.attrs.setdefault("class", "input")

@@ -2,6 +2,9 @@
 {% block title %}Items · LabStock{% endblock %}
 {% block page_title %}Items{% endblock %}
 {% block page_meta %}<div class="meta">Reagents, controls, calibrators, and consumables.</div>{% endblock %}
+{% block top_actions %}
+  {% if current_membership.can_manage %}<a class="btn" href="{% url 'item_create' %}">Add item</a>{% endif %}
+{% endblock %}
 {% block content %}
 <form class="filters" method="get">
   <input class="input" style="max-width:280px" type="search" name="q" value="{{ q }}" placeholder="Search name or SKU">
@@ -23,6 +26,7 @@
           <td>
             <a href="{% url 'item_detail' row.item.pk %}"><strong>{{ row.item.name }}</strong></a>
             {% if row.item.sku %}<div class="muted">{{ row.item.sku }}</div>{% endif %}
+            {% if not row.item.is_active %}<span class="badge">Inactive</span>{% endif %}
           </td>
           <td>{{ row.item.get_category_display }}</td>
           <td>
@@ -37,7 +41,7 @@
               <div class="muted">{{ row.item.open_expiry_rule_source }}</div>
             {% else %}—{% endif %}
           </td>
-          <td><a href="{% url 'item_detail' row.item.pk %}">Open</a></td>
+          <td>{% if current_membership.can_manage %}<a href="{% url 'item_edit' row.item.pk %}">Edit</a>{% else %}<a href="{% url 'item_detail' row.item.pk %}">Open</a>{% endif %}</td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="empty">No items found.</td></tr>

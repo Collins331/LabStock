@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Invitation ready · LabStock{% endblock %}
+{% block page_title %}Invitation ready{% endblock %}
+{% block page_meta %}{% endblock %}
+{% block content %}
+<section class="panel form-panel">
+  <div class="body stack-sm">
+    <p class="description">Send this link privately to {{ invitation.email }}. It expires {{ invitation.expires_at|date:"j M Y, H:i T" }}.</p>
+    <label for="invite-url">Single-use invitation link</label>
+    <input id="invite-url" class="input" type="text" value="{{ invite_url }}" readonly>
+    <div class="btn-row"><a class="btn secondary" href="{% url 'settings' %}">Back to settings</a></div>
+  </div>
+</section>
+{% endblock %}

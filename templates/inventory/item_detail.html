@@ -5,8 +5,11 @@
 <div class="meta">{{ item.get_category_display }} · {{ on_hand }} {{ item.unit }} on hand · min {{ item.minimum_level }}</div>
 {% endblock %}
 {% block top_actions %}
+  {% if current_membership.can_manage %}<a class="btn secondary" href="{% url 'item_edit' item.pk %}">Edit item</a>{% endif %}
+  {% if current_membership.can_write %}
   <a class="btn secondary" href="{% url 'receive' %}">Receive</a>
   <a class="btn" href="{% url 'issue' %}">Issue</a>
+  {% endif %}
 {% endblock %}
 {% block content %}
 <div class="grid two">

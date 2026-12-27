@@ -10,8 +10,14 @@ from django.utils import timezone
 class Organization(models.Model):
     """Customer account / lab tenant. All inventory is scoped here."""
 
+    class Theme(models.TextChoices):
+        TEAL = "teal", "Teal"
+        BLUE = "blue", "Blue"
+        PLUM = "plum", "Plum"
+
     name = models.CharField(max_length=200)
     slug = models.SlugField(unique=True)
+    theme = models.CharField(max_length=12, choices=Theme.choices, default=Theme.TEAL)
     expiry_warning_days = models.PositiveIntegerField(
         default=30,
         help_text="Days before expiry to show on the dashboard.",
@@ -63,6 +69,25 @@ class Membership(models.Model):
     @property
     def can_manage(self):
         return self.role in {self.Role.ADMIN, self.Role.STOREKEEPER}
+
+    @property
+    def can_administer(self):
+        return self.role == self.Role.ADMIN
+
+
+class StaffInvitation(models.Model):
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="staff_invitations"
+    )
+    email = models.EmailField()
+    role = models.CharField(max_length=20, choices=Membership.Role.choices)
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def is_open(self):
+        return self.closed_at is None and self.expires_at > timezone.now()
 
 
 class Location(models.Model):

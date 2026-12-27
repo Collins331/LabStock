@@ -2,10 +2,21 @@
 {% block title %}Dashboard · LabStock{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 {% block top_actions %}
+  {% if current_membership.can_write %}
   <a class="btn secondary" href="{% url 'receive' %}">Receive</a>
   <a class="btn" href="{% url 'issue' %}">Issue stock</a>
+  {% endif %}
 {% endblock %}
 {% block content %}
+{% if not item_count and current_membership.can_manage %}
+<section class="panel setup-panel">
+  <header><h2>Set up your inventory</h2></header>
+  <div class="body btn-row">
+    <a class="btn secondary" href="{% url 'location_create' %}">Add a stock location</a>
+    <a class="btn secondary" href="{% url 'item_create' %}">Add an item</a>
+  </div>
+</section>
+{% endif %}
 <section class="grid stats">
   <div class="stat">
     <div class="label">Active items</div>

@@ -5,10 +5,10 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db.models import Q, Sum
-from django.http import Http404, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from .forms import (
     AdjustmentForm,
@@ -41,6 +41,11 @@ class LabLogoutView(LogoutView):
     next_page = "login"
 
 
+@require_safe
+def health(request):
+    return HttpResponse("ok\n", content_type="text/plain")
+
+
 def _require_org(request):
     if not request.organization:
         raise Http404("No organization assigned to this user.")
@@ -55,6 +60,7 @@ def _require_write(request):
 
 
 @login_required
+@require_POST
 def switch_organization(request, org_id):
     membership = Membership.objects.filter(
         user=request.user, organization_id=org_id, is_active=True
@@ -68,7 +74,9 @@ def switch_organization(request, org_id):
 
 @login_required
 def dashboard(request):
-    org = _require_org(request)
+    org = request.organization
+    if org is None:
+        return render(request, "inventory/no_workspace.html")
     today = timezone.localdate()
     warn_days = org.expiry_warning_days
     warn_until = today + timedelta(days=warn_days)
@@ -250,6 +258,7 @@ def receive_stock(request):
                 quantity=form.cleaned_data["quantity"],
                 manufacturer_expiry=form.cleaned_data["manufacturer_expiry"],
                 user=request.user,
+                supplier=form.cleaned_data["supplier"],
                 reason=form.cleaned_data["reason"],
                 reference=form.cleaned_data.get("reference") or "",
                 notes=form.cleaned_data.get("notes") or "",
@@ -524,33 +533,5 @@ def reports(request):
             "wastage": wastage,
             "reorder": reorder,
             "month_start": month_start,
-        },
-    )
-
-
-@login_required
-def settings_view(request):
-    org = _require_org(request)
-    memberships = Membership.objects.filter(organization=org).select_related("user")
-    user_memberships = Membership.objects.filter(
-        user=request.user, is_active=True
-    ).select_related("organization")
-    if request.method == "POST" and request.membership and request.membership.can_manage:
-        days = request.POST.get("expiry_warning_days")
-        try:
-            org.expiry_warning_days = max(1, int(days))
-            org.save(update_fields=["expiry_warning_days"])
-            messages.success(request, "Settings updated.")
-        except (TypeError, ValueError):
-            messages.error(request, "Invalid warning days.")
-        return redirect("settings")
-    return render(
-        request,
-        "inventory/settings.html",
-        {
-            "memberships": memberships,
-            "user_memberships": user_memberships,
-            "recent_audit": StockMovement.objects.filter(organization=org)
-            .select_related("item", "performed_by")[:25],
         },
     )

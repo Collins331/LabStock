@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Workspace invitation · LabStock{% endblock %}
+{% block layout %}
+<main class="login-page">
+  <section class="login-card">
+    {% if invitation %}
+      <h1>Join {{ invitation.organization.name }}</h1>
+      {% if access_inactive %}
+        <p>Your workspace access is inactive. Ask your workspace administrator to restore it.</p>
+      {% elif user.is_authenticated %}
+        {% if email_matches %}
+          <p>Accept this invitation to join as {{ invitation.get_role_display }}.</p>
+          <form method="post">
+            {% csrf_token %}
+            <button class="btn" type="submit">Join workspace</button>
+          </form>
+        {% else %}
+          <p>This invitation was issued to {{ invitation.email }}. Sign in with the account that uses that email address.</p>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button class="btn" type="submit">Switch account</button>
+          </form>
+        {% endif %}
+      {% elif form %}
+        <p>Create an account for {{ invitation.email }} to join as {{ invitation.get_role_display }}.</p>
+        <form method="post">
+          {% csrf_token %}
+          {% include "inventory/form_fields.html" %}
+          <button class="btn" type="submit">Create account and join</button>
+        </form>
+        <p class="login-hint"><a href="{% url 'login' %}?next={{ request.path|urlencode }}">Sign in with an existing account</a></p>
+      {% else %}
+        <p>Sign in with the account for {{ invitation.email }} to accept this invitation.</p>
+        <a class="btn" href="{% url 'login' %}?next={{ request.path|urlencode }}">Sign in</a>
+      {% endif %}
+    {% else %}
+      <h1>Invitation unavailable</h1>
+      <p>Ask your workspace administrator for a new invitation.</p>
+      <a href="{% url 'login' %}">Go to sign in</a>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

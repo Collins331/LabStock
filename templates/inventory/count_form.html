@@ -5,7 +5,7 @@
 <section class="panel">
   <div class="body">
     <form method="post" class="form-grid">
-      {% csrf_token %}
+      {% include "inventory/workspace_fields.html" %}
       {% for field in form %}
       <label>{{ field.label }} {{ field }}{{ field.errors }}</label>
       {% endfor %}

@@ -6,7 +6,7 @@
 <section class="panel">
   <div class="body">
     <form method="post" class="form-grid wide">
-      {% csrf_token %}
+      {% include "inventory/workspace_fields.html" %}
       <div>
         <div style="font-weight:600;margin-bottom:.35rem">Target</div>
         <div class="radio-row">{{ form.source_type }}</div>

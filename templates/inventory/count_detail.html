@@ -9,7 +9,7 @@
 {% block content %}
 <section class="panel">
   <form method="post">
-    {% csrf_token %}
+    {% include "inventory/workspace_fields.html" %}
     <div class="table-wrap">
       <table>
         <thead>
