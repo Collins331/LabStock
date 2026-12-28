@@ -27,7 +27,10 @@ LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 ALLOWED_HOSTS = list(dict.fromkeys([*LOCAL_HOSTS, *env_list("DJANGO_ALLOWED_HOSTS")]))
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 ENABLE_DEMO_SEED = DEBUG
-LABSTOCK_DEMO_EMAIL = os.environ.get("LABSTOCK_DEMO_EMAIL", "").strip()
+LABSTOCK_DEMO_EMAIL = os.environ.get("LABSTOCK_DEMO_EMAIL", "info@lincsoftware.co.ke").strip()
+LABSTOCK_CONTACT_PHONE = os.environ.get("LABSTOCK_CONTACT_PHONE", "+254 797 450 093").strip()
+LABSTOCK_CONTACT_WHATSAPP = os.environ.get("LABSTOCK_CONTACT_WHATSAPP", "+254797450093").strip()
+LABSTOCK_INQUIRY_EMAIL = os.environ.get("LABSTOCK_INQUIRY_EMAIL", "").strip() or LABSTOCK_DEMO_EMAIL
 
 EMAIL_HOST_PASSWORD = os.environ.get("RESEND_API_KEY", "").strip()
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip()

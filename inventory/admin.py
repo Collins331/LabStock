@@ -1,6 +1,35 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from . import models
+from .emails import send_contact_inquiry_email
+
+
+@admin.register(models.ContactInquiry)
+class ContactInquiryAdmin(admin.ModelAdmin):
+    list_display = ("name", "email", "lab_name", "created_at", "email_sent_at")
+    search_fields = ("name", "email", "lab_name")
+    readonly_fields = ("name", "email", "lab_name", "message", "created_at", "email_sent_at")
+    actions = ("retry_notification",)
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description="Email selected pending inquiries", permissions=["change"])
+    def retry_notification(self, request, queryset):
+        pending = list(queryset.filter(email_sent_at__isnull=True).values_list("pk", flat=True))
+        if not pending:
+            self.message_user(request, "The selected inquiries already have a sent notification.", messages.INFO)
+            return
+
+        sent = sum(send_contact_inquiry_email(pk) for pk in pending)
+        if sent:
+            self.message_user(request, f"Sent {sent} inquiry notification(s).", messages.SUCCESS)
+        if sent < len(pending):
+            self.message_user(
+                request,
+                f"{len(pending) - sent} notification(s) are still pending. Check the Resend settings.",
+                messages.WARNING,
+            )
 
 
 @admin.register(models.Organization)

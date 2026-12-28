@@ -7,6 +7,24 @@ from django.db.models import Sum
 from django.utils import timezone
 
 
+class ContactInquiry(models.Model):
+    """A message submitted from the public LabStock website."""
+
+    name = models.CharField(max_length=120)
+    email = models.EmailField()
+    lab_name = models.CharField(max_length=200, blank=True)
+    message = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    email_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name_plural = "Contact inquiries"
+
+    def __str__(self):
+        return self.name
+
+
 class Organization(models.Model):
     """Customer account / lab tenant. All inventory is scoped here."""
 

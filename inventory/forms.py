@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.db.models import Q
 
 from .models import (
+    ContactInquiry,
     Item,
     Location,
     Lot,
@@ -14,6 +15,21 @@ from .models import (
     StockCountLine,
     Supplier,
 )
+
+
+class ContactInquiryForm(forms.ModelForm):
+    website = forms.CharField(required=False)
+
+    class Meta:
+        model = ContactInquiry
+        fields = ["name", "email", "lab_name", "message"]
+        labels = {"lab_name": "Lab or organization"}
+        widgets = {
+            "name": forms.TextInput(attrs={"autocomplete": "name"}),
+            "email": forms.EmailInput(attrs={"autocomplete": "email"}),
+            "lab_name": forms.TextInput(attrs={"autocomplete": "organization"}),
+            "message": forms.Textarea(attrs={"rows": 4}),
+        }
 
 
 class StyledFieldsMixin:

@@ -1,13 +1,17 @@
 import os
 from pathlib import Path
 from runpy import run_path
+from smtplib import SMTPException
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.core import mail
 from django.templatetags.static import static
-from django.test import SimpleTestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 import manage
+from inventory.models import ContactInquiry
 
 
 class SettingsSelectionTests(SimpleTestCase):
@@ -62,21 +66,26 @@ class PublicLandingTests(SimpleTestCase):
                 finally:
                     response.close()
 
-    @override_settings(LABSTOCK_DEMO_EMAIL="")
+    @override_settings(LABSTOCK_DEMO_EMAIL="", LABSTOCK_CONTACT_PHONE="", LABSTOCK_CONTACT_WHATSAPP="")
     def test_landing_is_public_and_links_to_the_tour_and_sign_in(self):
         response = self.client.get(reverse("landing"))
         self.assertContains(response, "Lab inventory,")
         self.assertContains(response, 'href="#product-tour"')
         self.assertContains(response, 'id="product-tour"')
         self.assertContains(response, f'href="{reverse("login")}"')
-        self.assertNotContains(response, "Request a demo")
+        self.assertContains(response, 'href="#contact">Request a demo')
+        self.assertContains(response, 'id="contact"')
 
-    @override_settings(LABSTOCK_DEMO_EMAIL="sales@example.com")
-    def test_configured_email_enables_demo_requests(self):
-        self.assertContains(
-            self.client.get(reverse("landing")),
-            'href="mailto:sales@example.com?subject=LabStock%20demo%20request"',
-        )
+    @override_settings(
+        LABSTOCK_DEMO_EMAIL="sales@example.com",
+        LABSTOCK_CONTACT_PHONE="+254 797 450 093",
+        LABSTOCK_CONTACT_WHATSAPP="+254 797 450 093",
+    )
+    def test_public_contact_links_use_the_configured_email_and_number(self):
+        response = self.client.get(reverse("landing"))
+        self.assertContains(response, 'href="mailto:sales@example.com?subject=LabStock%20demo%20request"')
+        self.assertContains(response, 'href="tel:+254797450093"')
+        self.assertContains(response, 'href="https://wa.me/254797450093"')
 
     def test_dashboard_remains_protected(self):
         dashboard = reverse("dashboard")
@@ -109,3 +118,74 @@ class PublicLandingTests(SimpleTestCase):
             static(f"{directory}/favicon.ico"),
             fetch_redirect_response=False,
         )
+
+
+class ContactInquiryTests(TestCase):
+    @override_settings(RESEND_EMAIL_ENABLED=True, LABSTOCK_INQUIRY_EMAIL="info@lincsoftware.co.ke")
+    def test_valid_same_origin_form_submission_creates_an_inquiry(self):
+        client = Client(enforce_csrf_checks=True)
+        url = reverse("landing")
+        page = client.get(url)
+        data = {
+            "name": "Alex",
+            "email": "alex@example.com",
+            "lab_name": "Example Lab",
+            "message": "I’d like to see how expiry alerts work.",
+        }
+        self.assertEqual(client.post(url, data).status_code, 403)
+        data["csrfmiddlewaretoken"] = str(page.context["csrf_token"])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = client.post(url, data, HTTP_ORIGIN="http://testserver")
+        self.assertRedirects(response, f"{url}#contact", fetch_redirect_response=False)
+        self.assertContains(client.get(url), "Your inquiry has been received.")
+        self.assertNotContains(client.get(url), "Your inquiry has been received.")
+        inquiry = ContactInquiry.objects.get()
+        self.assertEqual(inquiry.email, "alex@example.com")
+        self.assertEqual(inquiry.message, data["message"])
+        self.assertIsNotNone(inquiry.email_sent_at)
+        self.assertEqual(len(mail.outbox), 1)
+        notification = mail.outbox[0]
+        self.assertEqual(notification.to, ["info@lincsoftware.co.ke"])
+        self.assertEqual(notification.reply_to, ["alex@example.com"])
+        self.assertIn(data["message"], notification.body)
+        self.assertIn("Example Lab", notification.body)
+        self.assertTrue(
+            notification.extra_headers["Resend-Idempotency-Key"].startswith(f"labstock-inquiry/{inquiry.pk}/")
+        )
+
+    @override_settings(RESEND_EMAIL_ENABLED=True, LABSTOCK_INQUIRY_EMAIL="info@lincsoftware.co.ke")
+    def test_invalid_and_honeypot_submissions_are_not_stored(self):
+        url = reverse("landing")
+        data = {"name": "Alex", "email": "invalid", "message": "Demo request"}
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, data)
+            self.assertFormError(response.context["contact_form"], "email", "Enter a valid email address.")
+            self.assertRedirects(self.client.post(url, {
+                **data, "email": "alex@example.com", "website": "https://example.com",
+            }), f"{url}#contact", fetch_redirect_response=False)
+        self.assertFalse(ContactInquiry.objects.exists())
+        self.assertFalse(mail.outbox)
+
+    @override_settings(RESEND_EMAIL_ENABLED=True, LABSTOCK_INQUIRY_EMAIL="inbox@example.com")
+    def test_failed_notification_can_be_retried_once_from_admin(self):
+        url = reverse("landing")
+        with patch("inventory.emails.EmailMessage.send", side_effect=SMTPException):
+            with self.assertLogs("inventory.emails", "WARNING"), self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(url, {
+                    "name": "Alex", "email": "alex@example.com", "message": "Demo request",
+                })
+        self.assertRedirects(response, f"{url}#contact", fetch_redirect_response=False)
+        self.assertContains(self.client.get(url), "Your inquiry has been received.")
+        inquiry = ContactInquiry.objects.get()
+        self.assertIsNone(inquiry.email_sent_at)
+
+        operator = get_user_model().objects.create_superuser(username="operator")
+        self.client.force_login(operator)
+        admin_url = reverse("admin:inventory_contactinquiry_changelist")
+        data = {"action": "retry_notification", "_selected_action": str(inquiry.pk)}
+        self.assertRedirects(self.client.post(admin_url, data), admin_url)
+        self.assertRedirects(self.client.post(admin_url, data), admin_url)
+        inquiry.refresh_from_db()
+        self.assertIsNotNone(inquiry.email_sent_at)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["inbox@example.com"])

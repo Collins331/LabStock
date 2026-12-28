@@ -1,0 +1,9 @@
+{% autoescape off %}You received a new inquiry from the LabStock website.
+
+{{ inquiry.name }} <{{ inquiry.email }}>
+{% if inquiry.lab_name %}{{ inquiry.lab_name }}
+{% endif %}
+{{ inquiry.message }}
+
+Reply to this email to respond to {{ inquiry.name }}.
+{% endautoescape %}

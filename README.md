@@ -19,7 +19,7 @@ In PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and copy with `if (-
 
 To try the demo, run `python manage.py seed_demo` against a local SQLite database with `DJANGO_DEBUG=1`. Sign in as `admin`, `storekeeper`, `tech`, or `viewer` with the password `labstockdemo`. The demo administrator belongs to two workspaces so you can try switching between them.
 
-The public homepage lives at `/`. Existing users can sign in at `/login/` and open their workspace at `/dashboard/`. Set `LABSTOCK_DEMO_EMAIL` to the mailbox that handles demo inquiries to enable a **Request a demo** link. The link opens the visitor’s email app.
+The public homepage lives at `/`. **Request a demo** opens the contact section, and form submissions appear under **Inventory → Contact inquiries** in Django Admin. Override the public contact details with `LABSTOCK_DEMO_EMAIL`, `LABSTOCK_CONTACT_PHONE`, and `LABSTOCK_CONTACT_WHATSAPP`. Use international format for phone numbers. Existing users can sign in at `/login/` and open their workspace at `/dashboard/`.
 
 ## Set up a client workspace
 
@@ -41,13 +41,15 @@ The public homepage lives at `/`. Existing users can sign in at `/login/` and op
 | Technician | Stock workflows and inventory views |
 | Viewer | Read-only inventory views |
 
-## Send invitation emails with Resend
+## Send invitations and inquiry notifications with Resend
 
 1. [Verify a sending domain in Resend](https://resend.com/docs/dashboard/domains/introduction) and create a sending-only API key.
 2. Set `RESEND_API_KEY` and `DEFAULT_FROM_EMAIL` in the hosting environment or your local `.env`. Use a sender on your verified domain, such as `LabStock <invitations@mail.example.com>`.
 3. After reloading the app, open **Settings → Invite member**, create the link, and select **Email invitation**. Create invitations from the public HTTPS address so the recipient can open the emailed link.
 
 LabStock uses [Resend’s SMTP service](https://resend.com/docs/send-with-smtp) over STARTTLS on port 587. You can copy and share the same link manually when email is unconfigured or a send fails.
+
+New homepage inquiries are saved in Django Admin and emailed to `LABSTOCK_DEMO_EMAIL`. Set `LABSTOCK_INQUIRY_EMAIL` to route these notifications to a different inbox. The visitor’s email is the reply address. If a send fails, select the pending inquiry in Django Admin and choose **Email selected pending inquiries** to retry delivery.
 
 ## Deploy with PostgreSQL and HTTPS
 
