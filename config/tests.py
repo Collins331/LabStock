@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+from runpy import run_path
 from unittest.mock import patch
 
 from django.templatetags.static import static
@@ -25,8 +27,41 @@ class SettingsSelectionTests(SimpleTestCase):
                 self.assertEqual(os.environ["DJANGO_SETTINGS_MODULE"], expected_module)
                 execute.assert_called_once()
 
+    def test_local_hosts_work_with_debug_off_and_a_legacy_allowlist(self):
+        with patch.dict(os.environ, {
+            "PYTHON_DOTENV_DISABLED": "1",
+            "DJANGO_DEBUG": "0",
+            "DJANGO_ALLOWED_HOSTS": "['*']",
+            "DATABASE_URL": "",
+            "POSTGRES_DB": "",
+        }):
+            local_settings = run_path(str(Path(__file__).with_name("settings.py")))
+
+        with self.settings(DEBUG=local_settings["DEBUG"], ALLOWED_HOSTS=local_settings["ALLOWED_HOSTS"]):
+            self.assertEqual(self.client.get("/", HTTP_HOST="127.0.0.1:8000").status_code, 200)
+            self.assertEqual(self.client.get("/favicon.ico", HTTP_HOST="localhost:8000").status_code, 302)
+            self.assertEqual(self.client.get("/", HTTP_HOST="unlisted.example.com").status_code, 400)
+
 
 class PublicLandingTests(SimpleTestCase):
+    @override_settings(DEBUG=False, STATIC_ROOT=None)
+    def test_local_static_assets_are_served_with_debug_disabled(self):
+        assets = {
+            "css/landing.css": "text/css",
+            "css/brand.css": "text/css",
+            "images/labstock-orbital-flask.png": "image/png",
+            "images/labstock-lab-inventory.jpg": "image/jpeg",
+            "images/favicons/site.webmanifest": "application/manifest+json",
+        }
+        for asset, content_type in assets.items():
+            with self.subTest(asset=asset):
+                response = self.client.get(static(asset))
+                try:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response["Content-Type"].split(";", 1)[0], content_type)
+                finally:
+                    response.close()
+
     @override_settings(LABSTOCK_DEMO_EMAIL="")
     def test_landing_is_public_and_links_to_the_tour_and_sign_in(self):
         response = self.client.get(reverse("landing"))

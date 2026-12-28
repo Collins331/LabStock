@@ -23,9 +23,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", DEVELOPMENT_SECRET_KEY)
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS") or LOCAL_HOSTS
-if DEBUG:
-    ALLOWED_HOSTS = list(dict.fromkeys([*LOCAL_HOSTS, *ALLOWED_HOSTS]))
+# The development server can use loopback hosts with debug mode disabled.
+ALLOWED_HOSTS = list(dict.fromkeys([*LOCAL_HOSTS, *env_list("DJANGO_ALLOWED_HOSTS")]))
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 ENABLE_DEMO_SEED = DEBUG
 LABSTOCK_DEMO_EMAIL = os.environ.get("LABSTOCK_DEMO_EMAIL", "").strip()
@@ -56,6 +55,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -135,6 +135,11 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Serve assets from their source folders during local development.
+WHITENOISE_USE_FINDERS = True
+WHITENOISE_AUTOREFRESH = True
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
